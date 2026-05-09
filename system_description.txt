@@ -1,0 +1,106 @@
+SYSTEM DESCRIPTION
+Concurrent ATM Session Verification in HOL4 with Shared Account Invariants
+SE-320 Formal Methods -- Semester Project
+===========================================================================
+
+
+WHAT THE SYSTEM DOES
+--------------------
+This project formally models and verifies a concurrent ATM system in which
+two independent user sessions operate on a single shared bank account. Each
+session follows a fixed state machine that handles PIN authentication and
+cash withdrawals. Because both sessions write to the same balance and daily
+withdrawal accumulator, race conditions can arise when the two sessions
+interleave. The model captures all possible interleavings and proves that
+four safety invariants hold under every scheduling order.
+
+The project also introduces a deliberately weakened version of the daily
+limit invariant -- one that splits the atomic check-and-deduct into two
+separate steps -- and demonstrates via a formal counterexample that this
+weaker model admits a Time-Of-Check-Time-Of-Use (TOCTOU) race condition.
+
+
+SESSION STATE MACHINE (per user)
+---------------------------------
+Each ATM session advances through the following states:
+
+  Idle
+    The user has not yet inserted a card.
+
+  PinEntry
+    The card has been inserted; the system is awaiting a PIN.
+
+  PinFail1 / PinFail2
+    First or second incorrect PIN attempt. A third wrong PIN moves to
+    CardCaptured.
+
+  CardCaptured
+    The card has been permanently retained. No further transitions are
+    possible from this state. It is a permanent absorbing state.
+
+  Auth
+    The user has entered the correct PIN and is authenticated. From here
+    the user may request a withdrawal or end the session.
+
+  Withdrawing
+    A withdrawal has been requested. The system checks the balance and
+    daily limit atomically. The result (success or rejection) is encoded
+    in whether the shared balance changes; the session returns to Auth.
+
+  SessionEnd
+    The user has chosen to end the session. Returns to Idle.
+
+Formal representation: the Datatype "session_state" with 8 constructors.
+Transitions are encoded as the total function "session_next" with 12 cases.
+
+
+SHARED ACCOUNT STATE
+--------------------
+  balance         -- current account balance (natural number, >= 0)
+  daily_withdrawn -- total amount withdrawn today across BOTH sessions
+  daily_limit     -- maximum allowed daily withdrawal (parameter)
+
+Both users read and write these shared variables. The strong (atomic) model
+updates them in a single step. The weak model separates the limit check
+(withdraw_check) from the deduction (withdraw_commit), introducing the
+vulnerability demonstrated in Property 4w.
+
+
+SCOPE
+-----
+  - Exactly two concurrent sessions sharing one account.
+  - PIN correctness is an arbitrary Boolean input (models all possible PINs).
+  - Withdrawal amount is an arbitrary natural number (models any amount).
+  - The daily limit is a fixed natural number parameter.
+  - Interleaving is modelled by universal quantification over both users:
+    every theorem holds for both User 1 and User 2 independently, and the
+    shared withdraw function is called by either user in any order.
+  - Session history is not retained: each new card insertion is a fresh
+    session.
+
+
+ASSUMPTIONS
+-----------
+  1. Natural-number arithmetic: balance and daily_withdrawn are type num
+     (non-negative integers). Subtraction is natural-number subtraction;
+     the model guards against underflow explicitly.
+  2. PIN entry and withdrawal choice are treated as unconstrained Boolean
+     inputs, so the proofs hold for both correct and incorrect PINs and for
+     both the withdraw and end-session choices.
+  3. The daily withdrawal accumulator is not reset within the scope of this
+     model. Limit enforcement is relative to the value of daily_withdrawn at
+     the time of the withdrawal call.
+  4. Card capture terminates a session permanently; there is no admin reset
+     modelled.
+  5. Mutual exclusion at the hardware level is NOT assumed. The correctness
+     of Property 4 depends entirely on the atomicity of the withdraw function,
+     not on any external lock.
+
+
+TOOL
+----
+HOL4 (theorem prover, Kananaskis build)
+Source file: atm_concurrentScript.sml
+Build command: Holmake --holdir=<HOL4_ROOT>
+Build time: 0.257 seconds
+All 19 theorems verified with 0 failures.
